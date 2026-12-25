@@ -29,14 +29,15 @@ def test_a_theme_can_extend_another_and_change_only_what_differs(tmp_path):
     (child / "static").mkdir()
     (child / "theme.toml").write_text(
         'extends = "default"\nlanguage = "nl"\nstylesheets = ["extra.css"]\n'
-        '[strings]\nall = "Alles"\n[extras.demo]\nlabel = "De map"\n'
+        '[strings]\nall = "Alles"\n[extras.concept]\nlabel = "Zo werkt het"\n'
     )
     (child / "templates" / "404.html").write_text("eigen")
     (child / "static" / "extra.css").write_text(":root { --color-accent: #000000; }")
     theme = themes.load(child)
     assert [d.name for d in theme.dirs[1:]] == ["default", "base"]
     assert theme.strings["all"] == "Alles" and theme.strings["see_all"] == "See all →"  # the rest inherited
-    assert theme.extras["demo"].label == "De map" and theme.extras["demo"].url == "/demo/"  # merged per key
+    concept = theme.extras["concept"]
+    assert concept.label == "Zo werkt het" and concept.url == "/how-it-works/"  # merged per key
     assert theme.stylesheets == ("base.css", "style.css", "extra.css")  # the furthest ancestor's first
     assert [p.parent.name for p in theme.templates] == ["child", "default", "base"]
     assert {"base.css", "style.css", "extra.css"} <= set(theme.static_files())
@@ -66,9 +67,16 @@ def test_a_light_only_override_breaks_dark_mode_and_the_check_says_so(tmp_path):
 def test_an_empty_template_switches_off_an_inherited_extra_page(tmp_path):
     child = tmp_path / "child"
     child.mkdir()
-    (child / "theme.toml").write_text('extends = "default"\n[extras.demo]\ntemplate = ""\n')
-    theme = themes.load(child)
-    assert "demo" not in theme.extras and "concept" in theme.extras
+    (child / "theme.toml").write_text('extends = "default"\n[extras.concept]\ntemplate = ""\n')
+    assert "concept" in themes.load(themes.DEFAULT).extras and "concept" not in themes.load(child).extras
+
+
+def test_the_page_that_shows_the_folder_is_off_until_a_theme_sets_its_template(tmp_path):
+    child = tmp_path / "child"
+    child.mkdir()
+    (child / "theme.toml").write_text('extends = "default"\n[extras.demo]\ntemplate = "demo.html"\n')
+    assert "demo" not in themes.load(themes.DEFAULT).extras
+    assert themes.load(child).extras["demo"].url == "/demo/"  # the rest is there already
 
 
 def test_a_color_set_to_another_token_is_followed_and_anything_else_reported(tmp_path):
@@ -89,7 +97,10 @@ def test_light_colors_from_the_design_document_count():
     assert (light["color-bg"], dark["color-bg"]) == ("#f6f1e7", "#fff")
 
 
-@pytest.mark.parametrize("toml", ['extends = "default"\n[strings', 'language = "en"'])
+@pytest.mark.parametrize(
+    "toml",
+    ['extends = "default"\n[strings', 'language = "en"', "extends = 5", 'extends = "default"\n[extras]\ndemo = "x"'],
+)
 def test_a_broken_theme_toml_is_a_theme_error(tmp_path, toml):
     (tmp_path / "theme.toml").write_text(toml)
     with pytest.raises(themes.ThemeError):

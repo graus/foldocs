@@ -372,6 +372,27 @@ def test_the_notice_is_a_word_of_the_theme(tmp_path):
     assert '<aside class="notice">A proposal.' in (settings.public_dir / "index.html").read_text()
 
 
+def test_a_page_in_another_script_has_its_own_address_and_the_sitemap_writes_it_out(tmp_path):
+    settings = make_site(tmp_path, [(entry("doc1", "Привет мир", ["notes"]), doc("<p>Hi.</p>"))])
+    render.build(settings)
+    assert (settings.public_dir / "notes" / "привет-мир" / "index.html").is_file()
+    sitemap = (settings.public_dir / "sitemap.xml").read_text()
+    assert "/notes/%D0%BF%D1%80%D0%B8%D0%B2%D0%B5%D1%82-%D0%BC%D0%B8%D1%80/</loc>" in sitemap
+
+
+def test_a_theme_can_say_in_its_footer_that_the_site_is_made_with_foldocs(tmp_path):
+    settings = make_site(tmp_path, [(entry("doc1", "Thought", ["notes"]), doc("<p>Hi.</p>"))])
+    render.build(replace(settings, theme_dir=THEME.dir))
+    assert "foldocs.com" not in (settings.public_dir / "index.html").read_text()  # not unless the theme asks
+    for extends in ("default", "journal"):
+        theme = tmp_path / f"theme-{extends}"
+        theme.mkdir()
+        (theme / "theme.toml").write_text(f'extends = "{extends}"\n[strings]\nmade_with = "A Foldocs page"\n')
+        render.build(replace(settings, theme_dir=theme))
+        footer = (settings.public_dir / "index.html").read_text().split("<footer")[1]
+        assert '<a href="https://foldocs.com">A Foldocs page</a>' in footer
+
+
 def test_a_theme_can_link_each_page_to_its_source_in_drive(tmp_path):
     settings = make_site(tmp_path, [(entry("doc1", "Thought", ["notes"]), doc("<p>Hi.</p>"))])
     render.build(replace(settings, theme_dir=THEME.dir))
@@ -415,6 +436,10 @@ def test_links_to_the_site_itself_become_local():
     assert render.local_links(html, "https://example.org") == (
         '<a href="/guide/start/">a</a> <a href="/">b</a> <a href="/#top">c</a> '
         '<a href="https://example.org.evil.com/x">d</a>'
+    )
+    preview = '<a href="http://localhost:8000/guide/">a</a> <a href="http://localhost:9000/guide/">b</a>'
+    assert render.local_links(preview, "http://localhost:8000") == (
+        '<a href="/guide/">a</a> <a href="http://localhost:9000/guide/">b</a>'
     )
 
 

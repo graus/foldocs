@@ -35,3 +35,4 @@ not_found_text = "This page does not exist (any more)."
 go_home = "Go to the home page"
 back_to_original = "See the original design"  # on a variant, linking back
 # notice = "…"   a line atop every page, e.g. while the design is a proposal; none if unset
+# made_with = "…"   in the footer of default and journal, linking to foldocs.com; none if unset

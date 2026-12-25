@@ -123,6 +123,8 @@ def load(path: Path) -> Theme:
             raise ThemeError(f"{current / 'theme.toml'}: {e}") from None
         dirs.append(current)
         chain.append(raw)
+        if not isinstance(raw.get("extends", ""), str):
+            raise ThemeError(f"{current / 'theme.toml'}: extends takes a theme's name or path")
         current = _resolve(raw["extends"], current) if "extends" in raw else None
 
     merged: dict = {}
@@ -132,8 +134,8 @@ def load(path: Path) -> Theme:
         stylesheets += [s for s in raw.get("stylesheets", []) if s not in stylesheets]
     try:
         return _theme(dirs, merged, stylesheets)
-    except (KeyError, TypeError) as e:  # a setting missing, or one an extra page doesn't take
-        raise ThemeError(f"Theme {path}: a setting is missing or unknown: {e}") from None
+    except (KeyError, TypeError, AttributeError) as e:  # a setting missing, or one of the wrong kind
+        raise ThemeError(f"Theme {path}: a setting is missing, unknown or of the wrong kind: {e}") from None
 
 
 def _theme(dirs: list[Path], merged: dict, stylesheets: list[str]) -> Theme:

@@ -53,6 +53,20 @@ def test_a_large_photo_is_worked_on_at_the_largest_size_shown(tmp_path):
     assert max(v["w"] for v in info["variants"]) == max(images.WIDTHS)
 
 
+def test_a_photo_of_200_megapixels_is_not_refused_for_the_size_it_says(tmp_path):
+    """A phone's largest photo is decoded at a quarter, well under the limit (this one is all header)."""
+    data = bytearray(encoded(Image.new("RGB", (16, 16)), "JPEG"))
+    at = data.find(b"\xff\xc0") + 5  # its height and width
+    data[at : at + 4] = (12240).to_bytes(2, "big") + (16320).to_bytes(2, "big")
+    info = images.process(bytes(data), tmp_path, "x")
+    assert (info["width"], info["height"]) == (2400, 1800)
+
+
+def test_a_strip_of_an_image_keeps_a_pixel_of_height(tmp_path):
+    info = images.process(encoded(Image.new("RGB", (2400, 2), "white"), "PNG"), tmp_path, "x")
+    assert [v["w"] for v in info["variants"]] == list(images.WIDTHS)
+
+
 def test_a_turned_photo_is_upright_and_keeps_its_date(tmp_path):
     exif = Image.Exif()
     exif[0x0112], exif[0x0132] = 6, "2024:01:02 03:04:05"  # turned a quarter; when it was taken

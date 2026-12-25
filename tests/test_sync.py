@@ -237,6 +237,21 @@ def test_loop_tries_a_failed_build_again_the_next_round(tmp_path, monkeypatch):
     assert calls == ["build", "build"]
 
 
+def test_loop_lets_edits_settle_while_the_build_fails(tmp_path, monkeypatch):
+    from foldocs import cli
+
+    settles = []
+    monkeypatch.setattr(cli.sync, "sync", lambda settings_, settle=0: settles.append(settle) or False)
+    monkeypatch.setattr(cli, "INTERVAL", 0)
+
+    def build_all():
+        raise RuntimeError("a template error")
+
+    s = settings(tmp_path)
+    cli.loop(s, lambda: [s], build_all, rounds=2)
+    assert settles == [0, cli.SETTLE]
+
+
 class FakeShare(FakeDrive):
     """A source whose documents are files, read with download()."""
 

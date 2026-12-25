@@ -128,6 +128,14 @@ def test_text_keeps_punctuation_next_to_emphasis():
     assert doc.text == "The folder site, then more."
 
 
+def test_fields_made_to_stall_the_reading_of_a_word_file_do_not():
+    """Many fields that never end, in text that is no markup: read in a moment, not in hours."""
+    part = b"<r><![CDATA[" + b"<fldSimple a" * 50_000 + b'"' + b"]]></r>"
+    assert word.SIMPLE_FIELD.sub(b"", part) == part
+    field = b'<w:fldSimple w:instr=" SEQ Figure \\* ARABIC "><w:r/></w:fldSimple>'
+    assert word.SIMPLE_FIELD.sub(b"", field) == b"<w:r/>"
+
+
 def test_a_word_tables_header_row_is_kept(tmp_path):
     from docx import Document
 
@@ -236,7 +244,7 @@ def test_a_word_file_with_a_dtd_anywhere_is_refused(tmp_path, part):
     with pytest.raises(ElementTree.ParseError):
         word.word_html(data)
     if part == "word/fontTable.xml":
-        assert word._parts(data, part) == [None]
+        assert word._small({part: DTD}, part) is None
 
 
 def test_a_word_file_whose_document_has_another_name_is_checked_too(tmp_path):

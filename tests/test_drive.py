@@ -2,6 +2,7 @@
 
 import io
 import json
+import zipfile
 
 import pytest
 import requests
@@ -120,6 +121,37 @@ def test_an_unreachable_root_folder_stops_the_sync_instead_of_emptying_the_site(
     drive.http = Session()
     with pytest.raises(requests.HTTPError):
         drive.walk()
+
+
+def test_a_folder_in_a_shared_drive_is_asked_for_as_one():
+    """Without these parameters the API says nothing in a shared drive exists."""
+    asked = []
+
+    class Session:
+        def get(self, url, params=None, **_):
+            asked.append((url.removeprefix(drive_module.API), params))
+            return response(content=b'{"files": []}')
+
+    drive = Drive("api-key", "root")
+    drive.http = Session()
+    drive.walk()
+    drive.download(sources.Entry("p", "Photo.jpg", "image/jpeg", [], "", ""))
+    assert [url for url, _ in asked] == ["/root", "", "/p"]
+    assert all(params["supportsAllDrives"] == "true" for _, params in asked)
+    assert asked[1][1]["includeItemsFromAllDrives"] == "true"
+    assert asked[2][1]["alt"] == "media"
+
+
+def test_a_docs_export_that_unpacks_too_large_is_refused(monkeypatch):
+    """The zip is small; what is in it need not be."""
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("Doc.html", "<p>Hi</p>")
+        z.writestr("images/image1.png", b"\0" * 2000)
+    assert drive_module.unzip(packed.getvalue()).html == "<p>Hi</p>"
+    monkeypatch.setattr(drive_module, "EXPORT_MAX", 1000)
+    with pytest.raises(sources.TooLarge):
+        drive_module.unzip(packed.getvalue())
 
 
 def test_the_api_key_is_sent_in_a_header_never_in_the_url():

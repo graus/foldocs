@@ -31,8 +31,9 @@ def test_the_folder_is_one_link_whichever_service_it_is_in(monkeypatch, caplog):
     assert drive.folder_id("1AbC-d_E") == "1AbC-d_E"  # the ID alone works too
 
 
-def test_the_site_url_needs_its_scheme(monkeypatch):
-    for key, value in {**ENV, "SITE_URL": "example.org"}.items():
+@pytest.mark.parametrize("site_url", ["example.org", "http://localhost:80a"])
+def test_the_site_url_needs_its_scheme_and_a_port_that_is_one(monkeypatch, site_url):
+    for key, value in {**ENV, "SITE_URL": site_url}.items():
         monkeypatch.setenv(key, value)
     with pytest.raises(SystemExit, match="SITE_URL"):
         config.load()

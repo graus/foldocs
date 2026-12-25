@@ -10,6 +10,6 @@
 {% endblock %}
 {% block footer %}
 <footer class="colophon">
-  <p>© {{ now.year }} {{ site.author }}{% if contact.email %} · <a href="mailto:{{ contact.email }}">{{ contact.email }}</a>{% endif %}{% for name, href in contact.profiles %} · <a class="profile" href="{{ href }}" rel="me" title="{{ name }}">{% include "icons/" ~ name|lower|replace(" ", "") ~ ".svg" ignore missing %}<span class="visually-hidden">{{ name }}</span></a>{% endfor %} · <a href="/feed.xml">{{ t.feed }}</a></p>
+  <p>© {{ now.year }} {{ site.author }}{% if contact.email %} · <a href="mailto:{{ contact.email }}">{{ contact.email }}</a>{% endif %}{% for name, href in contact.profiles %} · {% include "_profile.html" %}{% endfor %} · <a href="/feed.xml">{{ t.feed }}</a>{% if t.made_with is defined %} · <a href="https://foldocs.com">{{ t.made_with }}</a>{% endif %}</p>
 </footer>
 {% endblock %}

@@ -90,11 +90,11 @@ def loop(
     while rounds is None or rounds > 0:
         try:
             pending |= sync.sync(settings, settle=settle)
+            settle = SETTLE  # also when the build then fails: an edit in progress still waits
             fingerprint = "".join(themes.load(each.theme_dir).fingerprint() for each in builds())
             if pending or fingerprint != built_with:
                 build_all()
                 pending, built_with = False, fingerprint
-            settle = SETTLE
         except Exception:
             log.exception("Sync or build failed; the site stays as it was until the next attempt")
         if rounds is not None:

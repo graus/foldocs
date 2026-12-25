@@ -8,6 +8,9 @@ from PIL import Image, ImageOps, ImageSequence
 from pillow_heif import register_heif_opener
 
 register_heif_opener()  # iPhone photos
+# Pillow's own limit refuses a photo by the size it says, before it is decoded smaller (a phone's
+# 200 megapixels); PIXELS_MAX below is checked for every image, after that and before its pixels are read.
+Image.MAX_IMAGE_PIXELS = None
 
 # Widths for the sizes images are shown at: a card or portrait on a phone (480, 720 at 2x), a
 # photo page (1080, 1600), and a large screen at 2x (2400). Quality 75 with the slowest, best
@@ -37,7 +40,7 @@ def process(data: bytes, out_dir: Path, stem: str) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     variants = []
     for width in sorted({min(w, im.width) for w in WIDTHS}):
-        size = (width, round(im.height * width / im.width))
+        size = (width, max(1, round(im.height * width / im.width)))
         name = f"{stem}-{width}.webp"
         if animation:
             frames = [f if f.size == size else f.resize(size, Image.Resampling.LANCZOS) for f in animation[0]]
