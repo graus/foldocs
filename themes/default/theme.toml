@@ -4,7 +4,7 @@
 extends = "base"
 stylesheets = ["style.css"]
 
-# Pages of the theme's own, rendered from a template; not in the menu.
+# Pages of the theme's own, rendered from a template; not in the menu. One with an empty template is off.
 [extras.concept]
 url = "/how-it-works/"
 label = "How this site works"
@@ -12,10 +12,12 @@ template = "concept.html"
 sources = ["drive"]  # it explains a Drive folder: a site from another source goes without
 description = "This site is made from a public Google Drive folder: what is in the folder is on the site."
 
+# Off, as it gives visitors the folder's address, and with it every original (a photo with where it
+# was taken in it, say). To show the folder, a theme that extends this one sets template = "demo.html".
 [extras.demo]
 url = "/demo/"
 label = "The folder behind this site"
-template = "demo.html"
+template = ""
 sources = ["drive"]  # Drive's folder view beside the site: other sources can't be framed
 description = "The Google Drive folder this site is made from, beside the site itself."
 

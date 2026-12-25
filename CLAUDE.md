@@ -50,7 +50,8 @@ same way for every format; `images` makes WebP variants → `site` models the fo
 - Docs and examples use the persona Jan Jansen, `example.com`, `jan@example.com`; never a real
   person. (Test fixtures use Ann and `example.org`.)
 - No analytics, trackers or third-party requests in the engine or the bundled themes (the one
-  exception: the default theme's demo page frames the Drive folder itself).
+  exception: the default theme's demo page, off unless a theme switches it on, frames the Drive
+  folder itself).
 - Never commit `.env`, `secrets/`, `data/` or API keys.
 
 ## Gotchas

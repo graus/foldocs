@@ -62,9 +62,9 @@
   </section>
   {% endif %}
   <div class="footer-line meta">
-    <span>© {{ now.year }} {{ site.author }}</span>
+    <span>© {{ now.year }} {{ site.author }}{% if t.made_with is defined %} · <a href="https://foldocs.com">{{ t.made_with }}</a>{% endif %}</span>
     <nav aria-label="{{ t.footer_menu }}">
-      {% for name, href in contact.profiles %}<a class="profile" href="{{ href }}" rel="me" title="{{ name }}">{% include "icons/" ~ name|lower|replace(" ", "") ~ ".svg" ignore missing %}<span class="visually-hidden">{{ name }}</span></a>{% endfor %}
+      {% for name, href in contact.profiles %}{% include "_profile.html" %}{% endfor %}
       <a href="/feed.xml">{{ t.feed }}</a>
     </nav>
   </div>

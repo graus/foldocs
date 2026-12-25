@@ -274,7 +274,8 @@ def folder_links(html: str, destinations: dict) -> str:
 def local_links(html: str, site_url: str, pages: set[str] | None = None) -> str:
     """Links to pages of this site (its address, with or without www and https) as local ones;
     with `pages`, only to those (a variant may lack a page the original has: that link stays full)."""
-    host = re.escape(urlparse(site_url).hostname or "")
+    address = urlparse(site_url)
+    host = re.escape(address.hostname or "") + (f":{address.port}" if address.port else "")  # a preview's port
 
     def local(m: re.Match) -> str:
         path = "/" + m[1]

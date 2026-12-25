@@ -11,7 +11,7 @@ from xml.etree import ElementTree
 import mammoth
 from bs4 import BeautifulSoup
 
-from ..xmlsafe import check_word_file, untrusted_xml
+from ..xmlsafe import check_word_file, untrusted_xml, without_dtd
 from . import DocText, Reading, code_by_font_only, inline_image, take_titles
 from .fonts import monospace
 
@@ -37,8 +37,9 @@ MEANT = {
     "intense quote": "blockquote:fresh",
     **{f"heading {n}": f"h{n}:fresh" for n in range(1, 7)},
 }
-# A simple field (a caption's number, a date), as its tags: mammoth leaves out its text.
-SIMPLE_FIELD = re.compile(rb"""</?(?:\w+:)?fldSimple\b(?:[^>"']|"[^"]*"|'[^']*')*>""")
+# A simple field (a caption's number, a date), as its tags: mammoth leaves out its text. A tag has no
+# < in it, so a look for its end stops at the next one: never the whole file over, for each of many.
+SIMPLE_FIELD = re.compile(rb"""</?(?:\w+:)?fldSimple\b(?:[^<>"']|"[^"<]*"|'[^'<]*')*>""")
 # A table of contents' page number, after the tab that ends its entry's text.
 PAGE_NUMBER = re.compile(r"\t\s*([0-9]+|[ivx]{1,5})\s*$", re.IGNORECASE)  # not "mid", "civil"
 
@@ -81,11 +82,11 @@ def word_html(data: bytes) -> str:
     if data.startswith(OLD_WORD):
         raise ValueError("an old Word file (.doc) named .docx: save it as Word (.docx) to publish it")
     try:
-        check_word_file(data)
-        data = _fields_as_text(data)
+        xml = check_word_file(data)
+        data = _fields_as_text(data, xml)
     except (zipfile.BadZipFile, zlib.error, NotImplementedError) as e:  # no zip, or a part that won't unpack
         raise ValueError(f"not a Word file that can be read ({type(e).__name__}: {e})") from None
-    font_table, styles = _parts(data, "word/fontTable.xml", "word/styles.xml")
+    font_table, styles = _small(xml, "word/fontTable.xml"), _small(xml, "word/styles.xml")
     fixed = _fixed_pitch_fonts(font_table)
     code_runs = mammoth.transforms.run(
         lambda run: run.copy(style_name="Code") if run.font and monospace(run.font, fixed) else run
@@ -104,40 +105,38 @@ def word_html(data: bytes) -> str:
     return result.value
 
 
-def _parts(data: bytes, *names: str) -> list[ElementTree.Element | None]:
-    """Small XML parts of a Word file (its font table, its styles), each None where it has none,
-    or one too large or not XML."""
-    found = []
-    with zipfile.ZipFile(io.BytesIO(data)) as z:
-        for name in names:
-            try:
-                if z.getinfo(name).file_size > PART_MAX:  # a real one is well under a megabyte
-                    raise KeyError(name)
-                found.append(untrusted_xml(z.read(name)))
-            except (KeyError, ElementTree.ParseError):
-                found.append(None)
-    return found
+def _small(xml: dict[str, bytes], name: str) -> ElementTree.Element | None:
+    """A small XML part of a Word file (its font table, its styles); None where it has none, or one
+    too large or not XML."""
+    part = xml.get(name)
+    if part is None or len(part) > PART_MAX:  # a real one is well under a megabyte
+        return None
+    try:
+        return untrusted_xml(part)
+    except ElementTree.ParseError:
+        return None
 
 
-def _fields_as_text(data: bytes) -> bytes:
+def _fields_as_text(data: bytes, xml: dict[str, bytes]) -> bytes:
     """A Word file with every simple field (w:fldSimple: a caption's number as Word writes it, a
     date) as the text it shows, which mammoth would leave out. Only a file with one is made again,
     its images and other parts stored as they are, not packed again."""
-    with zipfile.ZipFile(io.BytesIO(data)) as z:
-        fields = {
-            info.filename: SIMPLE_FIELD.sub(b"", part)
-            for info in z.infolist()
-            if info.filename.endswith(".xml") and b"fldSimple" in (part := z.read(info))
-        }
-        if not fields:
-            return data
-        out = io.BytesIO()
-        with zipfile.ZipFile(out, "w") as fixed:
-            for info in z.infolist():
-                if info.filename in fields:
-                    fixed.writestr(info.filename, fields[info.filename], zipfile.ZIP_DEFLATED)
-                else:
-                    fixed.writestr(info.filename, z.read(info), zipfile.ZIP_STORED)
+    # Checked again without the tags: taking one out can make a DTD of what was none (in an
+    # instruction, <?x ?<w:fldSimple/>> ends at the >).
+    fields = {
+        name: without_dtd(SIMPLE_FIELD.sub(b"", part))
+        for name, part in xml.items()
+        if name.endswith(".xml") and b"fldSimple" in part
+    }
+    if not fields:
+        return data
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as z, zipfile.ZipFile(out, "w") as fixed:
+        for info in z.infolist():
+            if info.filename in fields:
+                fixed.writestr(info.filename, fields[info.filename], zipfile.ZIP_DEFLATED)
+            else:
+                fixed.writestr(info.filename, z.read(info), zipfile.ZIP_STORED)
     return out.getvalue()
 
 

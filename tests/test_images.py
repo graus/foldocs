@@ -53,6 +53,38 @@ def test_a_large_photo_is_worked_on_at_the_largest_size_shown(tmp_path):
     assert max(v["w"] for v in info["variants"]) == max(images.WIDTHS)
 
 
+def test_a_photo_of_200_megapixels_is_not_refused_for_the_size_it_says(tmp_path):
+    """A phone's largest photo is decoded at a quarter, well under the limit (this one is all header)."""
+    data = bytearray(encoded(Image.new("RGB", (16, 16)), "JPEG"))
+    at = data.find(b"\xff\xc0") + 5  # its height and width
+    data[at : at + 4] = (12240).to_bytes(2, "big") + (16320).to_bytes(2, "big")
+    info = images.process(bytes(data), tmp_path, "x")
+    assert (info["width"], info["height"]) == (2400, 1800)
+
+
+def test_an_image_that_says_it_is_too_large_is_refused_before_its_pixels_are_read(tmp_path, monkeypatch):
+    """Looking for a PNG's date reads all of it."""
+    data = encoded(Image.new("RGB", (20, 20)), "PNG")
+    monkeypatch.setattr(images, "PIXELS_MAX", 100)
+    monkeypatch.setattr(Image.Image, "load", lambda self: pytest.fail("its pixels were read"))
+    with pytest.raises(ValueError, match="too large"):
+        images.process(data, tmp_path, "x")
+
+
+def test_only_a_jpeg_that_is_decoded_smaller_may_say_it_is_larger(monkeypatch):
+    """A progressive one is held whole in memory while it is read."""
+    monkeypatch.setattr(images, "PIXELS_MAX", 100)
+    photo = Image.new("RGB", (20, 20))
+    images._refuse_too_large(Image.open(io.BytesIO(encoded(photo, "JPEG"))))
+    with pytest.raises(ValueError, match="too large"):
+        images._refuse_too_large(Image.open(io.BytesIO(encoded(photo, "JPEG", progressive=True))))
+
+
+def test_a_strip_of_an_image_keeps_a_pixel_of_height(tmp_path):
+    info = images.process(encoded(Image.new("RGB", (2400, 2), "white"), "PNG"), tmp_path, "x")
+    assert [v["w"] for v in info["variants"]] == list(images.WIDTHS)
+
+
 def test_a_turned_photo_is_upright_and_keeps_its_date(tmp_path):
     exif = Image.Exif()
     exif[0x0112], exif[0x0132] = 6, "2024:01:02 03:04:05"  # turned a quarter; when it was taken

@@ -20,7 +20,7 @@ import requests
 
 from ..formats import described, format_for
 from ..xmlsafe import untrusted_xml
-from . import TIMEOUT, Entry, Folder, Provider, body, counted
+from . import TIMEOUT, Entry, Folder, Provider, body, counted, walk
 
 log = logging.getLogger(__name__)
 
@@ -129,11 +129,11 @@ class Nextcloud:
     def walk(self) -> tuple[list[Entry], list[Folder]]:
         # An unknown or expired share answers 401 or 404, which raises: the site stays as it is.
         self.listed = 0
-        return self._walk([])
+        return walk(Folder([]), self._listed)
 
-    def _walk(self, path: list[str]) -> tuple[list[Entry], list[Folder]]:
-        """All documents and images under a folder, and the folders they are in; depth first."""
-        entries, folders = [], []
+    def _listed(self, folder: Folder) -> list[Entry | Folder]:
+        """The documents, images and folders in a folder."""
+        path, listed = folder.path, []
         for name, props in self._children(path):
             # The file ID survives renames and moves. It names the file's cache entry, so only digits,
             # what Nextcloud sends, are taken: from another server "../x" would write outside the cache.
@@ -142,10 +142,7 @@ class Nextcloud:
             if not (file_id.isascii() and file_id.isdigit()):
                 file_id = hashlib.sha256("/".join(path + [name]).encode()).hexdigest()[:24]
             if props.get("resourcetype") == "folder":
-                folders.append(Folder(path + [name], file_id))
-                sub_entries, sub_folders = self._walk(path + [name])
-                entries += sub_entries
-                folders += sub_folders
+                listed.append(Folder(path + [name], file_id))
                 continue
             mime, where = props.get("getcontenttype", ""), "/".join(path + [name])
             if mime == ODT:
@@ -162,12 +159,12 @@ class Nextcloud:
             created = _timestamp(props.get("creation_time", "")) or _timestamp(props.get("upload_time", ""))
             modified = modified or created or EPOCH
             created = created or modified
-            entries.append(
+            listed.append(
                 Entry(
                     id=file_id, name=name, mime=mime, path=path, created=created, modified=modified, format=found.name
                 )
             )
-        return entries, folders
+        return listed
 
     def download(self, entry: Entry) -> bytes:
         resp = self.http.get(self._path_url(entry.path + [entry.name]), timeout=TIMEOUT, stream=True)

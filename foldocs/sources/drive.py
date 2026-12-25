@@ -3,24 +3,26 @@
 the link can view"), as everything in it is on the site anyway, so an API key is all it takes:
 no account, no login, no key file."""
 
-import io
 import json
 import logging
 import re
-import zipfile
 from urllib.parse import parse_qs, urljoin, urlparse
 
 import requests
 
 from ..formats import DOC, described, format_for
-from . import TIMEOUT, DocExport, Entry, Folder, Provider, body, counted
+from . import TIMEOUT, DocExport, Entry, Folder, Provider, body, counted, unpacked, walk
 
 log = logging.getLogger(__name__)
 
 FIELDS = "id,name,mimeType,createdTime,modifiedTime,description,imageMediaMetadata(time)"
 API = "https://www.googleapis.com/drive/v3/files"
 PAGE_SIZE = 1000  # files per listing, the most the API gives
+# The folder can be in a shared drive (an organization's): without these the API acts as if it isn't there.
+SHARED_DRIVES = {"supportsAllDrives": "true"}
+LIST_SHARED_DRIVES = SHARED_DRIVES | {"includeItemsFromAllDrives": "true"}
 REDIRECTS_MAX = 3  # for an image a Doc links to
+EXPORT_MAX = 100 << 20  # bytes: a Doc's zip export, unpacked (its images included)
 
 
 FOLDER_URL = "https://drive.google.com/drive/folders/"
@@ -52,10 +54,10 @@ def _is_drive(folder_url: str) -> bool:
 
 def unzip(data: bytes) -> DocExport:
     """A Doc's zip export: its HTML, and the images bundled with it by the src they have there."""
-    z = zipfile.ZipFile(io.BytesIO(data))
-    html_name = next(n for n in z.namelist() if n.endswith(".html"))
-    files = {n: z.read(n) for n in z.namelist() if n != html_name}
-    return DocExport(z.read(html_name).decode("utf-8"), files)
+    with unpacked(data, EXPORT_MAX, "a Doc") as z:
+        html_name = next(n for n in z.namelist() if n.endswith(".html"))
+        files = {n: z.read(n) for n in z.namelist() if n != html_name}
+        return DocExport(z.read(html_name).decode("utf-8"), files)
 
 
 class Drive:
@@ -84,6 +86,7 @@ class Drive:
                     q=f"'{folder_id}' in parents and trashed = false",
                     fields=f"nextPageToken,files({FIELDS})",
                     pageSize=PAGE_SIZE,
+                    **LIST_SHARED_DRIVES,
                     **({"pageToken": token} if token else {}),
                 )
             )
@@ -95,26 +98,23 @@ class Drive:
     def walk(self) -> tuple[list[Entry], list[Folder]]:
         # Listing a folder that is not shared publicly returns nothing rather than an error,
         # which would read as "everything was deleted". Fail instead, and leave the site as it is.
-        self._get(f"/{self.folder_id}", fields="id")
+        self._get(f"/{self.folder_id}", fields="id", **SHARED_DRIVES)
         self.listed = 0
-        return self._walk(self.folder_id, [])
+        return walk(Folder([], self.folder_id), self._listed)
 
-    def _walk(self, root_id: str, path: list[str]) -> tuple[list[Entry], list[Folder]]:
-        """All documents and images under a folder, and the folders they are in; depth first."""
-        entries, folders = [], []
-        for f in self._children(root_id):
+    def _listed(self, folder: Folder) -> list[Entry | Folder]:
+        """The documents, images and folders in a folder."""
+        listed = []
+        for f in self._children(folder.id):
             if f["mimeType"] == FOLDER:
-                folders.append(Folder(path + [f["name"]], f["id"]))
-                sub_entries, sub_folders = self._walk(f["id"], path + [f["name"]])
-                entries += sub_entries
-                folders += sub_folders
+                listed.append(Folder(folder.path + [f["name"]], f["id"]))
             elif found := format_for(f["mimeType"], f["name"]):
-                entries.append(
+                listed.append(
                     Entry(
                         id=f["id"],
                         name=f["name"],
                         mime=f["mimeType"],
-                        path=path,
+                        path=folder.path,
                         created=f["createdTime"],
                         modified=f["modifiedTime"],
                         description=f.get("description", ""),
@@ -123,9 +123,9 @@ class Drive:
                     )
                 )
             else:
-                where = "/".join(path + [f["name"]])
+                where = "/".join(folder.path + [f["name"]])
                 log.debug("Skipping %s (%s): not %s", where, f["mimeType"], described())
-        return entries, folders
+        return listed
 
     def export_doc(self, entry: Entry) -> DocExport:
         """A Doc as HTML. The zip export bundles its images; Docs over Google's 10 MB export
@@ -143,8 +143,7 @@ class Drive:
         return unzip(body(resp, self.max_bytes))
 
     def download(self, entry: Entry) -> bytes:
-        resp = self.http.get(f"{API}/{entry.id}", params={"alt": "media"}, timeout=TIMEOUT, stream=True)
-        return body(resp, self.max_bytes)
+        return self._get(f"/{entry.id}", alt="media", **SHARED_DRIVES)
 
     @staticmethod
     def file_url(entry: Entry) -> str:

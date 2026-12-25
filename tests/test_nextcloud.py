@@ -12,6 +12,7 @@ import requests
 from PIL import Image
 
 from foldocs import cache, config, render, sync
+from foldocs import theme as themes
 from foldocs.formats import DOCX
 from foldocs.sources import TooLarge
 from foldocs.sources.nextcloud import Nextcloud, parse_share, warned
@@ -194,8 +195,12 @@ def test_a_missing_or_garbled_date_never_stops_the_sync():
 
 
 def test_the_default_themes_drive_pages_are_left_out_for_a_share(tmp_path):
-    """The demo and how-it-works pages explain a Drive folder; a share's site goes without them."""
-    settings = config.Settings(SHARE, {}, tmp_path, "https://example.org", "Ann", False)
+    """The demo and how-it-works pages explain a Drive folder; a share's site goes without them,
+    also in a theme that switches the demo page on."""
+    child = tmp_path / "theme"
+    child.mkdir()
+    (child / "theme.toml").write_text('extends = "default"\n[extras.demo]\ntemplate = "demo.html"\n')
+    settings = config.Settings(SHARE, {}, tmp_path, "https://example.org", "Ann", False, child)
     sync.sync(settings, nextcloud())
     render.build(settings)
     public = settings.public_dir
@@ -204,6 +209,18 @@ def test_the_default_themes_drive_pages_are_left_out_for_a_share(tmp_path):
     drive = replace(settings, folder_url="f", output="drive")
     render.build(drive)
     assert (drive.public_dir / "demo" / "index.html").exists()
+
+
+def test_no_bundled_theme_gives_away_the_folders_address(tmp_path):
+    """Whoever has it can open every original in the folder: a site from Drive says it nowhere
+    unless its theme does so on purpose."""
+    settings = config.Settings(SHARE, {}, tmp_path, "https://example.org", "Ann", False)
+    sync.sync(settings, nextcloud())
+    for theme in themes.bundled():
+        site = replace(settings, folder_url="folder-id", theme_dir=theme, output=theme.name)
+        render.build(site)
+        pages = [p for p in site.public_dir.rglob("*") if p.suffix in (".html", ".xml")]
+        assert pages and not [p for p in pages if "folder-id" in p.read_text()], theme.name
 
 
 def test_a_file_id_that_is_not_a_number_is_not_trusted(tmp_path):

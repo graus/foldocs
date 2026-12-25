@@ -199,7 +199,7 @@ My site/                       shared: anyone with the link can view
   file (Foldocs waits, so that an edit in progress isn't published). Keep drafts elsewhere.
 
 The site never links to the folder (image addresses hide file IDs), except where a theme does on
-purpose, like the default theme's demo page.
+purpose, like the default theme's demo page once you [switch it on](#themes).
 
 ## The folder
 
@@ -211,7 +211,8 @@ Everything else (the layout of the folder, the themes, the deployment) is the sa
 
 1. In Drive, share the folder: **Anyone with the link**, as **Viewer**, and copy the link
    (`https://drive.google.com/drive/folders/…`) into `FOLDER_URL`; the folder's ID alone works
-   too. Work and school accounts may not allow this; a personal account does.
+   too. Work and school accounts may not allow this; a personal account does. A folder in a shared
+   drive works the same way.
 2. In the [Google Cloud console](https://console.cloud.google.com/), create a project (no billing
    needed), enable the **Google Drive API**, and create an **API key** restricted to it. It goes
    in `GOOGLE_API_KEY`. With `gcloud`, the key is the `keyString` in the last command's output:
@@ -224,7 +225,8 @@ gcloud services api-keys create --project my-site-drive --display-name site \
 ```
 
 Pages are Google Docs, or Word or Markdown files uploaded as they are. The default theme has a
-demo page with the folder beside the site and a page on how it works.
+page on how the site works, and a demo page with the folder beside it, which is off until you
+[switch it on](#themes).
 
 ### Nextcloud
 
@@ -293,6 +295,7 @@ stylesheets = ["colors.css"]   # after default's: override a few tokens
 [strings]                        # the words the templates use; translate the ones you show
 see_all = "Alles bekijken →"
 notice = "Een voorstel: het ontwerp maken we samen af."   # a line atop every page (optional)
+made_with = "Gemaakt met Foldocs"   # in the footer, linking to foldocs.com (optional)
 ```
 
 `themes/base/theme.toml` lists every word: `months` and `home` (the first breadcrumb) at the top,
@@ -301,8 +304,15 @@ the rest under `[strings]`.
 Templates and static files are looked up in your theme first, then in what it extends; an
 inherited extra page is switched off with `template = ""`, and `sources = ["drive"]` keeps one
 to sites made from that source (`drive` or `nextcloud`; the default theme's demo and how-it-works
-pages explain a Drive folder). In Docker, `THEME_DIR` can be anywhere on the host, as a path
-starting with `./` or `/`.
+pages explain a Drive folder). The demo page, at `/demo/`, shows the folder itself, so it is off:
+anyone who has the folder's address can open every original in it. To show yours:
+
+```toml
+[extras.demo]
+template = "demo.html"
+```
+
+In Docker, `THEME_DIR` can be anywhere on the host, as a path starting with `./` or `/`.
 
 **Small additions** need no templates of their own: in the default theme, `static/logo.svg` (and
 `logo-dark.svg`) replaces the name in the header; in any theme, `static/favicon.svg` and
@@ -357,6 +367,10 @@ For a private preview, add `basic_auth` there and set `NOINDEX=1`. Without Docke
 `foldocs loop` as a service and let any web server serve `data/public`: it is a plain static
 folder. To publish now rather than in a few minutes, `docker compose restart sync`. The folder
 is the only thing to back up.
+
+Several sites on one host: give each its own directory, `.env` and `COMPOSE_PROJECT_NAME`. They
+can share one image instead of building their own: `docker build -t foldocs:1 .` once, then
+`FOLDOCS_IMAGE=foldocs:1 docker compose up -d --no-build` in each site's directory.
 
 ## Development
 

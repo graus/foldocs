@@ -6,6 +6,8 @@
 services:
   sync:
     build: .
+    # Sites on one host can share an image built once: FOLDOCS_IMAGE names it, `up --no-build` uses it.
+    image: ${FOLDOCS_IMAGE:-${COMPOSE_PROJECT_NAME:-foldocs}-sync}
     restart: unless-stopped
     env_file: .env
     environment:

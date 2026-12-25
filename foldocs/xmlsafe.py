@@ -4,9 +4,7 @@ Neither ever needs one, and the entities a DTD declares are how XML parsers are 
 CVE-2024-8176, among others), so XML with one is refused before anything in it is expanded,
 whichever expat this Python has."""
 
-import io
 import xml.parsers.expat
-import zipfile
 from xml.etree import ElementTree
 
 WORD_PART_MAX = 64 << 20  # bytes: one XML part of a Word file, unpacked
@@ -36,22 +34,32 @@ def _refuse_dtd(data: bytes, strict: bool = True) -> None:
             raise ElementTree.ParseError(str(e)) from None
 
 
+def without_dtd(data: bytes) -> bytes:
+    """XML from a folder or a server as it is, if it is XML and has no DTD; else it raises."""
+    _refuse_dtd(data)
+    return data
+
+
 def untrusted_xml(data: bytes) -> ElementTree.Element:
     """XML from a folder or a server, parsed only if it has no DTD."""
     _refuse_dtd(data)
     return ElementTree.fromstring(data)
 
 
-def check_word_file(data: bytes) -> None:
+def check_word_file(data: bytes) -> dict[str, bytes]:
     """Refuses a Word file that unpacks too large, or has a DTD in any of its parts: the converter
     reads them with a parser that would expand it. Every part, whatever its name, since the file
-    itself says which part is the document."""
-    with zipfile.ZipFile(io.BytesIO(data)) as z:
-        parts = z.infolist()
-        if sum(part.file_size for part in parts) > WORD_MAX:
-            raise ValueError("a Word file that unpacks too large")
-        for part in parts:
+    itself says which part is the document. Returns its XML parts by name, read here once."""
+    from .sources import unpacked  # here, not above: the sources read XML with this module
+
+    xml = {}
+    with unpacked(data, WORD_MAX, "a Word file") as z:
+        for part in z.infolist():
             named_xml = part.filename.endswith((".xml", ".rels"))
             if named_xml and part.file_size > WORD_PART_MAX:
                 raise ValueError(f"a Word file with a part too large: {part.filename}")
-            _refuse_dtd(z.read(part), strict=named_xml)
+            content = z.read(part)
+            _refuse_dtd(content, strict=named_xml)
+            if named_xml:
+                xml[part.filename] = content
+    return xml

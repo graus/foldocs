@@ -13,13 +13,16 @@ What a file is (a Doc, a Word or Markdown file, an image) is not a source's busi
 are in formats/, and a source lists whatever format_for() recognizes, with the format it found. A
 service with a document format of its own (Google Docs) can export it: Exports below.
 
-Adding a service is one module in this folder: a class with the methods of Source below, and a PROVIDER that says how to
-recognize its links, what settings it needs and how to open it; then a line in providers().
-It reads every answer with body() and counts every listing with counted(), so the limits a host
-of strangers' folders sets (max_bytes, max_items) hold for it too. Nothing else names a service.
+Adding a service is one module in this folder: a class with the methods of Source below, and a
+PROVIDER that says how to recognize its links, what settings it needs and how to open it; then a
+line in providers(). It reads every answer with body(), counts every listing with counted() and
+goes down the folders with walk(), so the limits a host of strangers' folders sets (max_bytes,
+max_items) hold for it too. Nothing else names a service.
 tests/test_sources.py checks every service against this contract.
 """
 
+import io
+import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Protocol, runtime_checkable
@@ -50,6 +53,16 @@ def body(resp: requests.Response, limit: int | None = None) -> bytes:
                 size = f"{limit >> 20} MB" if limit >= 1 << 20 else f"{limit:,} bytes"
                 raise TooLarge(f"over {size}: too large to publish")
     return bytes(data)
+
+
+def unpacked(data: bytes, limit: int, what: str) -> zipfile.ZipFile:
+    """A zip from a folder or a service (`what`: "a Word file"), opened only if all it holds unpacks
+    to `limit` bytes at most: a small zip can hold a huge file. Else TooLarge; no zip, BadZipFile."""
+    z = zipfile.ZipFile(io.BytesIO(data))
+    if sum(part.file_size for part in z.infolist()) > limit:
+        z.close()
+        raise TooLarge(f"{what} that unpacks too large to publish")
+    return z
 
 
 def counted(source, children: list) -> list:
@@ -124,6 +137,20 @@ def hidden(path: list[str] | tuple[str, ...]) -> bool:
     not on the site, but there for a document that shows it, as Nextcloud keeps a Markdown file's
     images."""
     return any(name.startswith(".") for name in path)
+
+
+def walk(root: Folder, children: Callable[[Folder], list[Entry | Folder]]) -> tuple[list[Entry], list[Folder]]:
+    """Every file under a folder and the folders they are in, depth first; `children` lists what
+    one folder holds, as its source reads it."""
+    entries, folders = [], []
+    for child in children(root):
+        if isinstance(child, Folder):
+            below = walk(child, children)
+            folders += [child, *below[1]]
+            entries += below[0]
+        else:
+            entries.append(child)
+    return entries, folders
 
 
 @dataclass

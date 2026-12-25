@@ -95,6 +95,15 @@ def variants(settings: Settings) -> list[Settings]:
 REQUIRED = ("FOLDER_URL", "SITE_URL", "AUTHOR")
 
 
+def _port_ok(url: str) -> bool:
+    """Whether the address has no port, or one that is a port (not :80a, :99999)."""
+    try:
+        urlparse(url).port  # noqa: B018
+        return True
+    except ValueError:
+        return False
+
+
 def load() -> Settings:
     """The settings, from the environment. The folder is one link, whichever service it is in:
     FOLDER_URL, as copied from the service's Share dialog; the service is told from the address."""
@@ -118,7 +127,7 @@ def load() -> Settings:
     except (ZoneInfoNotFoundError, ValueError):
         raise SystemExit(f"TIMEZONE: not a time zone, such as Europe/Amsterdam: {timezone}") from None
     site_url = os.environ["SITE_URL"].rstrip("/")
-    if urlparse(site_url).scheme not in ("http", "https") or not urlparse(site_url).hostname:
+    if urlparse(site_url).scheme not in ("http", "https") or not urlparse(site_url).hostname or not _port_ok(site_url):
         raise SystemExit(f"SITE_URL: not a web address with http:// or https:// in front: {site_url}")
     return Settings(
         folder_url=folder,
