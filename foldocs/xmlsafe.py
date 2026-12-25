@@ -34,6 +34,12 @@ def _refuse_dtd(data: bytes, strict: bool = True) -> None:
             raise ElementTree.ParseError(str(e)) from None
 
 
+def without_dtd(data: bytes) -> bytes:
+    """XML from a folder or a server as it is, if it is XML and has no DTD; else it raises."""
+    _refuse_dtd(data)
+    return data
+
+
 def untrusted_xml(data: bytes) -> ElementTree.Element:
     """XML from a folder or a server, parsed only if it has no DTD."""
     _refuse_dtd(data)

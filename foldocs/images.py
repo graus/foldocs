@@ -8,8 +8,8 @@ from PIL import Image, ImageOps, ImageSequence
 from pillow_heif import register_heif_opener
 
 register_heif_opener()  # iPhone photos
-# Pillow's own limit refuses a photo by the size it says, before it is decoded smaller (a phone's
-# 200 megapixels); PIXELS_MAX below is checked for every image, after that and before its pixels are read.
+# Pillow's own limit refuses a photo by the size it says, though a JPEG is decoded smaller (a
+# phone's 200 megapixels): the limits here are _refuse_too_large's, before anything reads its pixels.
 Image.MAX_IMAGE_PIXELS = None
 
 # Widths for the sizes images are shown at: a card or portrait on a phone (480, 720 at 2x), a
@@ -24,6 +24,9 @@ SRC_WIDTH = 960  # the variant in `src`, for a browser that ignores srcset
 # Decoded, an image takes 3 or 4 bytes a pixel: one larger than this is refused rather than let it
 # take the sync's memory. A JPEG is decoded at a fraction of its size first, so few photos are.
 PIXELS_MAX = 50_000_000
+# A JPEG as it says it is, before it is decoded smaller. Not a progressive one, which is held whole
+# in memory while it is read: that one is under PIXELS_MAX.
+JPEG_PIXELS_MAX = 250_000_000
 ANIMATION_PIXELS_MAX = 20_000_000  # all its frames together; a larger animation is published still
 
 
@@ -31,6 +34,7 @@ def process(data: bytes, out_dir: Path, stem: str) -> dict:
     """Write `{stem}-{width}.webp` variants to out_dir (never wider than the original) and
     describe them. File names are relative to out_dir; the caller adds the URL prefix."""
     im = Image.open(io.BytesIO(data))
+    _refuse_too_large(im)
     taken = _taken(im)
     animation = _animation(im)
     im = animation[0][0] if animation else _still(im)
@@ -66,6 +70,14 @@ def process(data: bytes, out_dir: Path, stem: str) -> dict:
         "graphic": graphic,
         "taken": taken,
     }
+
+
+def _refuse_too_large(im: Image.Image) -> None:
+    """Raises for an image that says it is larger than can be held in memory: checked on opening
+    it, before anything reads its pixels (as looking for a PNG's date does)."""
+    shrinks = im.format in ("JPEG", "MPO") and not im.info.get("progressive")
+    if im.width * im.height > (JPEG_PIXELS_MAX if shrinks else PIXELS_MAX):
+        raise ValueError(f"an image of {im.width}×{im.height} pixels: too large to publish")
 
 
 def _still(im: Image.Image) -> Image.Image:

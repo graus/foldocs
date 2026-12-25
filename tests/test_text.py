@@ -7,6 +7,7 @@ def test_slugify():
     assert slugify("Søren & Zoe\u0308_2 – ß") == "sren-zoe-2"  # as it always was, so no address changes
     assert slugify("Summer ☀️ 2026, 5 µm, 1️⃣ \u2126") == "summer-2026-5-m-1"  # nor for an emoji or a sign
     assert slugify("☀️") == "item"
+    assert slugify("Notes\u3164") == "notes" and slugify("\u3164\u115f") == "item"  # letters that show as nothing
 
 
 def test_a_title_in_another_script_has_an_address_of_its_own():

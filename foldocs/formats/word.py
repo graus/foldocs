@@ -11,7 +11,7 @@ from xml.etree import ElementTree
 import mammoth
 from bs4 import BeautifulSoup
 
-from ..xmlsafe import check_word_file, untrusted_xml
+from ..xmlsafe import check_word_file, untrusted_xml, without_dtd
 from . import DocText, Reading, code_by_font_only, inline_image, take_titles
 from .fonts import monospace
 
@@ -121,8 +121,10 @@ def _fields_as_text(data: bytes, xml: dict[str, bytes]) -> bytes:
     """A Word file with every simple field (w:fldSimple: a caption's number as Word writes it, a
     date) as the text it shows, which mammoth would leave out. Only a file with one is made again,
     its images and other parts stored as they are, not packed again."""
+    # Checked again without the tags: taking one out can make a DTD of what was none (in an
+    # instruction, <?x ?<w:fldSimple/>> ends at the >).
     fields = {
-        name: SIMPLE_FIELD.sub(b"", part)
+        name: without_dtd(SIMPLE_FIELD.sub(b"", part))
         for name, part in xml.items()
         if name.endswith(".xml") and b"fldSimple" in part
     }

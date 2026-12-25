@@ -3,7 +3,7 @@ from xml.etree import ElementTree
 
 import pytest
 
-from foldocs import convert
+from foldocs import convert, xmlsafe
 from foldocs.formats import Reading, fonts, gdoc, markdown, word
 from foldocs.sources import DocExport, Entry
 
@@ -245,6 +245,14 @@ def test_a_word_file_with_a_dtd_anywhere_is_refused(tmp_path, part):
         word.word_html(data)
     if part == "word/fontTable.xml":
         assert word._small({part: DTD}, part) is None
+
+
+def test_a_dtd_that_is_one_only_once_the_fields_are_out_is_refused_too(tmp_path):
+    """An instruction with a field's tag in it ends early without the tag, and what follows is a DTD."""
+    hidden = b'<?xml version="1.0"?><?x ?<w:fldSimple/>><!DOCTYPE x [<!ENTITY a "EXPANDED">]><?y ?><x/>'
+    xmlsafe.untrusted_xml(hidden)  # as it is, it has none
+    with pytest.raises(ElementTree.ParseError):
+        word.word_html(_word_file_with(tmp_path, "word/document.xml", hidden))
 
 
 def test_a_word_file_whose_document_has_another_name_is_checked_too(tmp_path):

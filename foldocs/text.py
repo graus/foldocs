@@ -35,7 +35,7 @@ def slugify(text: str, fallback: str = "item") -> str:
         other = not plain and _other_script(char) and (other or not unicodedata.category(char).startswith("M"))
         chars.append(plain or (char if other else ""))
     slug = re.sub(r"[\x00-\x7f]+", lambda m: re.sub(r"[^a-z0-9]+", "-", m[0]), "".join(chars).lower()).strip("-")
-    slug = slug[:SLUG_LENGTH]
+    slug = unicodedata.normalize("NFC", slug)[:SLUG_LENGTH]  # what was left out can have stood between a letter's parts
     while len(slug.encode()) > SLUG_BYTES:
         slug = slug[:-1]
     return slug.rstrip("-") or fallback
@@ -56,10 +56,16 @@ def _symbol(char: str) -> bool:
 
 def _other_script(char: str) -> bool:
     """A letter or digit of a script that is not the Latin one, or a mark that is part of one. Not a
-    symbol, a phonetic sign (ʼ) or a mark that only picks how a character looks: those were never
-    in an address, and stay out."""
+    symbol, a phonetic sign (ʼ), a mark that only picks how a character looks or a letter that shows as
+    nothing (Korean's fillers): those were never in an address, and stay out."""
     name = unicodedata.name(char, "")
-    if _symbol(char) or not name or name.startswith(("LATIN", "COMBINING", "MODIFIER")) or "VARIATION SELECTOR" in name:
+    if (
+        _symbol(char)
+        or not name
+        or name.startswith(("LATIN", "COMBINING", "MODIFIER"))
+        or "VARIATION SELECTOR" in name
+        or "FILLER" in name
+    ):
         return False
     category = unicodedata.category(char)
     return category[0] in "LM" or category == "Nd"
